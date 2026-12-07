@@ -136,6 +136,7 @@
                 optionLabel="label"
                 optionValue="value"
                 :options="[
+                  { label: 'Default', value: undefined },
                   { label: 'Gurobi', value: Solver.GUROBI },
                   { label: 'GLPK', value: Solver.GLPK },
                 ]"
@@ -444,7 +445,8 @@ watch(
 const simulatePop = ref<InstanceType<typeof Popover>>()
 const generate_report = ref<GenerateReport | undefined>(undefined)
 const generate_h5 = ref<boolean | undefined>(undefined)
-const solver = ref<Solver>(Solver.GUROBI)
+// undefined: use the optimizer's default (its SOLVER setting)
+const solver = ref<Solver | undefined>(undefined)
 const custom_timestep_range = ref(false)
 const timestep_from = ref<number | null>(0)
 const timestep_to = ref<number | null>(null)
