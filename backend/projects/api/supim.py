@@ -5,12 +5,13 @@ import os
 
 import requests
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.http import require_POST
 
 from projects.api.helper import get_commodity, get_project, get_site
 from projects.helper.validator import checkProfile
-from projects.models import SupIm
+from projects.models import Commodity, SupIm
 
 
 @login_required
@@ -28,15 +29,10 @@ def getSupIm(request, project_name, site_name, com_name):
     site = get_site(project, site_name)
     commodity = get_commodity(site, com_name)
 
-    supims = SupIm.objects.filter(commodity=commodity).all()
-    if len(supims) == 0:
+    supim = newest_supim(commodity)
+    if supim is None:
         return JsonResponse({})
-    elif len(supims) > 1:
-        return HttpResponse(
-            "Serverside error: Multiple SupIms for one commodity", status=500
-        )
-    else:
-        return JsonResponse({"data": supims[0].steps})
+    return JsonResponse({"data": supim.steps})
 
 
 def deleteSupIm(request, project_name, site_name, com_name):
@@ -50,6 +46,41 @@ def deleteSupIm(request, project_name, site_name, com_name):
 
 api_key = os.getenv("RN_KEY")
 logger = logging.getLogger(__name__)
+
+
+def newest_supim(commodity):
+    """Return the commodity's SupIm, or None.
+
+    Projects can hold several SupIms for one commodity from before
+    save_supim() existed. Use the newest and log the others, so that the
+    project keeps working and the duplicates can be deleted.
+    """
+    supims = list(SupIm.objects.filter(commodity=commodity).order_by("-id"))
+    if len(supims) > 1:
+        logger.warning(
+            "Site %s, commodity %s has %d SupIm profiles; using the newest",
+            commodity.site.name,
+            commodity.name,
+            len(supims),
+        )
+    return supims[0] if supims else None
+
+
+def save_supim(supim):
+    """Save a new SupIm unless the commodity already has one.
+
+    Several writers can run for one commodity at the same time: the
+    background query after adding a preset or moving a site, a manual
+    query and an upload. Locking the commodity row makes them take turns,
+    and the first one wins. Returns whether the SupIm was saved.
+    """
+    with transaction.atomic():
+        Commodity.objects.select_for_update().get(pk=supim.commodity_id)
+        if SupIm.objects.filter(commodity_id=supim.commodity_id).exists():
+            return False
+        supim.save()
+        return True
+
 
 # Seconds to wait for Renewables.ninja
 RN_TIMEOUT = 60
@@ -109,7 +140,8 @@ def uploadSupImProfile(request, project_name, site_name, com_name):
         commodity=commodity,
         steps=profile,
     )
-    supim.save()
+    if not save_supim(supim):
+        return HttpResponse("SupIm already exists for this commodity", status=409)
 
     return JsonResponse({"detail": "SupIm uploaded"})
 
@@ -199,7 +231,8 @@ def querySolar(site, commodity):
             entry["electricity"] for entry in data if str(year) in entry["local_time"]
         ],
     )
-    supim.save()
+    # If another query or an upload got there first, keep that one
+    save_supim(supim)
 
 
 def queryWind(site, commodity):
@@ -252,4 +285,5 @@ def queryWind(site, commodity):
             entry["electricity"] for entry in data if str(year) in entry["local_time"]
         ],
     )
-    supim.save()
+    # If another query or an upload got there first, keep that one
+    save_supim(supim)

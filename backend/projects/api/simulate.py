@@ -143,7 +143,10 @@ def build_project_config(project: Project):
                         if commodity.maxperhour is None
                         else negInf(commodity.maxperhour),
                         "supim": with_t0(
-                            SupIm.objects.filter(commodity=commodity).get().steps
+                            SupIm.objects.filter(commodity=commodity)
+                            .order_by("-id")
+                            .first()
+                            .steps
                         )
                         if SupIm.objects.filter(commodity=commodity).exists()
                         else None,
