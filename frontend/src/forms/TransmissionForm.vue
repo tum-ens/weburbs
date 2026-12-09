@@ -62,7 +62,7 @@
       <FloatLabel variant="on">
         <InputNumber
           :invalid="invalids.includes(Errors.eff)"
-          :max-fraction-digits="2"
+          :max-fraction-digits="6"
           id="eff"
           fluid
           v-model="eff"
@@ -191,7 +191,7 @@
       <FloatLabel variant="on">
         <InputNumber
           :invalid="invalids.includes(Errors.reactance)"
-          :max-fraction-digits="2"
+          :max-fraction-digits="6"
           id="reactance"
           fluid
           v-model="reactance"
@@ -204,7 +204,7 @@
       <FloatLabel variant="on">
         <InputNumber
           :invalid="invalids.includes(Errors.difflimit)"
-          :max-fraction-digits="2"
+          :max-fraction-digits="6"
           id="difflimit"
           fluid
           v-model="difflimit"
@@ -217,7 +217,7 @@
       <FloatLabel variant="on">
         <InputNumber
           :invalid="invalids.includes(Errors.basevoltage)"
-          :max-fraction-digits="2"
+          :max-fraction-digits="6"
           id="basevoltage"
           fluid
           v-model="basevoltage"
