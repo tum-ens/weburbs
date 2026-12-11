@@ -6,7 +6,7 @@ from django.http import HttpResponse, JsonResponse
 from django.views.decorators.http import require_GET, require_POST
 
 from projects.api.helper import get_project, get_site, validate_name_http_response
-from projects.api.supim import querySolar, queryWind
+from projects.api.supim import query_logged, querySolar, queryWind
 from projects.models import AutoQuery, Commodity, DefCommodity, Site, Transmission
 
 
@@ -81,9 +81,13 @@ def add_def_to_project(def_commodity: DefCommodity, site: Site):
 
     if def_commodity.autoquery is not None:
         if def_commodity.autoquery == AutoQuery.Solar:
-            threading.Thread(target=querySolar, args=(site, commodity)).start()
+            threading.Thread(
+                target=query_logged, args=(querySolar, site, commodity)
+            ).start()
         elif def_commodity.autoquery == AutoQuery.Wind:
-            threading.Thread(target=queryWind, args=(site, commodity)).start()
+            threading.Thread(
+                target=query_logged, args=(queryWind, site, commodity)
+            ).start()
     return commodity
 
 

@@ -1,5 +1,6 @@
 import itertools
 import json
+import logging
 import os
 
 import requests
@@ -48,6 +49,42 @@ def deleteSupIm(request, project_name, site_name, com_name):
 
 
 api_key = os.getenv("RN_KEY")
+logger = logging.getLogger(__name__)
+
+# Seconds to wait for Renewables.ninja
+RN_TIMEOUT = 60
+
+
+class SupImQueryError(Exception):
+    """A SupIm profile could not be fetched from Renewables.ninja."""
+
+
+def check_rn_response(response):
+    if response.status_code != 200:
+        raise SupImQueryError(
+            f"Renewables.ninja returned {response.status_code}: {response.text[:200]}"
+        )
+
+
+def check_rn_key():
+    if not api_key:
+        raise SupImQueryError("No Renewables.ninja API key (RN_KEY) is configured")
+
+
+def query_logged(query, site, commodity):
+    """Run querySolar or queryWind, logging a failure instead of raising.
+
+    For queries started in the background, where nobody sees an error.
+    """
+    try:
+        query(site, commodity)
+    except (SupImQueryError, requests.RequestException) as e:
+        logger.warning(
+            "SupIm query for site %s, commodity %s failed: %s",
+            site.name,
+            commodity.name,
+            e,
+        )
 
 
 @login_required
@@ -88,13 +125,19 @@ def querySupIm(request, project_name, site_name, com_name, type):
         return HttpResponse("SupIm already exists for this commodity", status=409)
 
     if type == "Solar":
-        querySolar(site, commodity)
+        query = querySolar
     elif type == "Wind":
-        queryWind(site, commodity)
+        query = queryWind
     else:
         return HttpResponse(
             "This commodity does not provide a default supim", status=404
         )
+
+    try:
+        query(site, commodity)
+    except (SupImQueryError, requests.RequestException) as e:
+        logger.warning("SupIm query failed: %s", e)
+        return HttpResponse(f"SupIm query failed: {e}", status=502)
 
     return JsonResponse({"detail": "SupIm added"})
 
@@ -103,6 +146,7 @@ year = 2022
 
 
 def querySolar(site, commodity):
+    check_rn_key()
     response1 = requests.get(
         "https://www.renewables.ninja/api/data/pv",
         {
@@ -120,9 +164,9 @@ def querySolar(site, commodity):
             "tilt": 35,
         },
         headers={"Authorization": f"Token {api_key}"},
+        timeout=RN_TIMEOUT,
     )
-    if response1.status_code != 200:
-        return HttpResponse("Data query 1 failed", status="400")
+    check_rn_response(response1)
     response2 = requests.get(
         "https://www.renewables.ninja/api/data/pv",
         {
@@ -140,9 +184,9 @@ def querySolar(site, commodity):
             "tilt": float(abs(site.lat)) * 0.73,
         },
         headers={"Authorization": f"Token {api_key}"},
+        timeout=RN_TIMEOUT,
     )
-    if response2.status_code != 200:
-        return HttpResponse("Data query 2 failed", status="400")
+    check_rn_response(response2)
 
     data = itertools.chain(
         response1.json()["data"].values(), response2.json()["data"].values()
@@ -159,6 +203,7 @@ def querySolar(site, commodity):
 
 
 def queryWind(site, commodity):
+    check_rn_key()
     response1 = requests.get(
         "https://www.renewables.ninja/api/data/wind",
         {
@@ -174,9 +219,9 @@ def queryWind(site, commodity):
             "format": "json",
         },
         headers={"Authorization": f"Token {api_key}"},
+        timeout=RN_TIMEOUT,
     )
-    if response1.status_code != 200:
-        return HttpResponse("Data query 1 failed", status="400")
+    check_rn_response(response1)
     response2 = requests.get(
         "https://www.renewables.ninja/api/data/wind",
         {
@@ -192,9 +237,9 @@ def queryWind(site, commodity):
             "format": "json",
         },
         headers={"Authorization": f"Token {api_key}"},
+        timeout=RN_TIMEOUT,
     )
-    if response2.status_code != 200:
-        return HttpResponse("Data query 2 failed", status="400")
+    check_rn_response(response2)
 
     data = itertools.chain(
         response1.json()["data"].values(), response2.json()["data"].values()

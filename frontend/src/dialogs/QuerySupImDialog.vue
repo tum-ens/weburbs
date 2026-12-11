@@ -23,6 +23,7 @@ import { useQuerySupIm } from '@/backend/supim'
 import { useToast } from 'primevue/usetoast'
 import { useRoute } from 'vue-router'
 import { ref } from 'vue'
+import type { AxiosError } from 'axios'
 
 const toast = useToast()
 const route = useRoute()
@@ -56,6 +57,16 @@ function query() {
           life: 2000,
         })
         visible.value = false
+      },
+      onError(error) {
+        toast.add({
+          summary: 'Error',
+          detail:
+            (<AxiosError>error)?.response?.data ||
+            `SupIm for ${props.commodity.name} could not be generated`,
+          severity: 'error',
+          life: 5000,
+        })
       },
     },
   )
