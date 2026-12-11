@@ -19,7 +19,9 @@
         mask="a99°99'99.999''"
         class="w-full"
         id="lat"
+        ref="latInput"
         v-model="lat"
+        @paste="onCoordinatePaste($event, false)"
       />
       <label for="lat">Latitude</label>
     </FloatLabel>
@@ -30,10 +32,16 @@
         mask="a999°99'99.999''"
         class="w-full"
         id="lon"
+        ref="lonInput"
         v-model="lon"
+        @paste="onCoordinatePaste($event, true)"
       />
       <label for="lon">Longitude</label>
     </FloatLabel>
+    <Message severity="secondary" variant="simple" size="small">
+      Type as S23°54'00.000'' (N/S/E/W first), paste decimal degrees such as
+      -23.9 or -23.9, 29.45, or click the map.
+    </Message>
 
     <Accordion v-if="advanced">
       <AccordionPanel pt:root:class="border-0" value="0">
@@ -104,7 +112,7 @@
 
 <script setup lang="ts">
 import type { Site } from '@/backend/interfaces'
-import { inject, ref, watch } from 'vue'
+import { inject, ref, useTemplateRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useToast } from 'primevue/usetoast'
 import { decimalToDms, dmsToDecimal } from '@/helper/coordinates'
@@ -174,6 +182,51 @@ watch(
 function mapClick(event: L.LeafletMouseEvent) {
   lat.value = decimalToDms(event.latlng.lat, false)
   lon.value = decimalToDms(event.latlng.lng, true)
+}
+
+// Decimal degrees, or a "lat, lon" pair as copied from e.g. Google Maps
+const decimalReg = /^\s*(-?\d+(?:\.\d+)?)\s*(?:[,;\s]\s*(-?\d+(?:\.\d+)?)\s*)?$/
+
+const latInput = useTemplateRef<{ $el: HTMLInputElement }>('latInput')
+const lonInput = useTemplateRef<{ $el: HTMLInputElement }>('lonInput')
+
+// Put a value into a masked field the way typing does, so that InputMask
+// updates its own state and the model
+function setMasked(input: { $el: HTMLInputElement } | null, value: string) {
+  if (!input) return
+  input.$el.value = value
+  input.$el.dispatchEvent(new Event('input'))
+}
+
+// The mask only accepts DMS, so convert pasted decimal degrees here.
+// Anything else is left to the mask as before.
+function onCoordinatePaste(event: Event, isLon: boolean) {
+  const text = (event as ClipboardEvent).clipboardData?.getData('text') ?? ''
+  const match = text.match(decimalReg)
+  if (!match) return
+  event.preventDefault()
+
+  const first = parseFloat(match[1])
+  const second = match[2] !== undefined ? parseFloat(match[2]) : undefined
+  const newLat = second !== undefined ? first : isLon ? undefined : first
+  const newLon = second !== undefined ? second : isLon ? first : undefined
+
+  if (
+    (newLat !== undefined && Math.abs(newLat) > 90) ||
+    (newLon !== undefined && Math.abs(newLon) > 180)
+  ) {
+    toast.add({
+      summary: 'Error',
+      detail: 'Latitude must be within ±90° and longitude within ±180°',
+      severity: 'error',
+      life: 3000,
+    })
+    return
+  }
+  if (newLat !== undefined)
+    setMasked(latInput.value, decimalToDms(newLat, false))
+  if (newLon !== undefined)
+    setMasked(lonInput.value, decimalToDms(newLon, true))
 }
 
 defineExpose({ mapClick })
