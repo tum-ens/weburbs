@@ -7,7 +7,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from projects.api import commodity, process, storage
 from projects.api.helper import get_project, get_site, validate_name_http_response
-from projects.api.supim import querySolar, queryWind
+from projects.api.supim import query_logged, querySolar, queryWind
 from projects.models import (
     AutoQuery,
     Commodity,
@@ -87,9 +87,8 @@ def reload_supim(site: Site):
     for com in commodities:
         def_commodity = com.defcommodity
         if def_commodity is not None and def_commodity.autoquery is not None:
-            if SupIm.objects.filter(commodity=com).exists():
-                SupIm.objects.get(commodity=com).delete()
+            SupIm.objects.filter(commodity=com).delete()
             if def_commodity.autoquery == AutoQuery.Solar:
-                querySolar(site, com)
+                query_logged(querySolar, site, com)
             elif def_commodity.autoquery == AutoQuery.Wind:
-                queryWind(site, com)
+                query_logged(queryWind, site, com)
