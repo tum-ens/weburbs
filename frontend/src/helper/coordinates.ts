@@ -15,10 +15,11 @@ export function dmsToDecimal(dms: string) {
 
 export function decimalToDms(decimal: number, lon: boolean) {
   const direction = decimal < 0 ? (lon ? 'W' : 'S') : lon ? 'E' : 'N'
-  decimal = Math.abs(decimal)
-  const degrees = Math.floor(decimal)
-  const minutesDecimal = (decimal - degrees) * 60
-  const minutes = Math.floor(minutesDecimal)
-  const seconds = (minutesDecimal - minutes) * 60
+  // Round once to thousandths of an arc-second, then split, so that
+  // seconds never display as 60.000
+  const total = Math.round(Math.abs(decimal) * 3600000)
+  const degrees = Math.floor(total / 3600000)
+  const minutes = Math.floor((total % 3600000) / 60000)
+  const seconds = (total % 60000) / 1000
   return `${direction}${degrees.toString().padStart(lon ? 3 : 2, '0')}°${minutes.toString().padStart(2, '0')}'${seconds < 10 ? '0' : ''}${seconds.toFixed(3)}''`
 }
